@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Simple Job Search</title>
+    <style>
+        :root{
+            --bg:#f5f7fa; --card:#fff; --muted:#6b7280; --accent:#2563eb;
+            --shadow: 0 6px 18px rgba(15,23,42,0.08);
+            font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+        }
+        html,body{height:100%;margin:0;background:var(--bg);color:#0f172a}
+        .container{max-width:1100px;margin:28px auto;padding:20px}
+        header{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-bottom:18px}
+        h1{font-size:20px;margin:0}
+        .controls{display:flex;gap:8px;align-items:center}
+        input[type="search"],select{padding:10px 12px;border-radius:8px;border:1px solid #e6e9ef;background:#fff;min-width:160px}
+        button{background:var(--accent);color:#fff;border:none;padding:10px 14px;border-radius:8px;cursor:pointer}
+        main{display:grid;grid-template-columns:340px 1fr;gap:18px}
+        .panel{background:var(--card);padding:14px;border-radius:12px;box-shadow:var(--shadow)}
+        .filters label{display:block;font-size:13px;margin:10px 0 6px;color:var(--muted)}
+        .filters input[type="text"], .filters select{width:100%}
+        .jobs-list{display:flex;flex-direction:column;gap:12px}
+        .job{display:flex;gap:12px;padding:12px;border-radius:10px;border:1px solid #eef2ff;background:linear-gradient(180deg,#ffffff,#fbfdff)}
+        .job .meta{flex:1}
+        .job h3{margin:0 0 6px;font-size:16px}
+        .company{font-size:13px;color:var(--muted)}
+        .tags{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+        .tag{background:#eef2ff;color:#1e3a8a;padding:6px 8px;border-radius:999px;font-size:12px}
+        .job-actions{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+        .apply{background:#10b981}
+        .small{font-size:12px;color:var(--muted)}
+        .empty{padding:30px;text-align:center;color:var(--muted)}
+        .modal{position:fixed;inset:0;background:rgba(2,6,23,0.45);display:flex;align-items:center;justify-content:center}
+        .modal .panel{width:680px;max-width:95%}
+        form .row{display:flex;gap:8px}
+        form .col{flex:1}
+        textarea{min-height:100px;padding:10px;border-radius:8px;border:1px solid #e6e9ef;resize:vertical}
+        .muted{color:var(--muted);font-size:13px}
+        @media(max-width:880px){
+            main{grid-template-columns:1fr; }
+            .job-actions{flex-direction:row;align-items:center}
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div>
+                <h1>Job Search</h1>
+                <div class="muted">Browse and post jobs locally (demo).</div>
+            </div>
+            <div class="controls">
+                <input id="globalSearch" type="search" placeholder="Search jobs, companies, skills..." />
+                <button id="openPost">Post Job</button>
+            </div>
+        </header>
+
+        <main>
+            <aside class="panel filters" aria-labelledby="filtersTitle">
+                <h2 id="filtersTitle" style="font-size:15px;margin:0 0 10px">Filters</h2>
+
+                <label for="location">Location</label>
+                <input id="location" type="text" placeholder="e.g. Remote, New York" />
+
+                <label for="type">Type</label>
+                <select id="type">
+                    <option value="">Any</option>
+                    <option>Full-time</option>
+                    <option>Part-time</option>
+                    <option>Contract</option>
+                    <option>Internship</option>
+                </select>
+
+                <label for="remote"><input id="remote" type="checkbox" /> Remote only</label>
+
+                <label for="sort">Sort</label>
+                <select id="sort">
+                    <option value="newest">Newest</option>
+                    <option value="oldest">Oldest</option>
+                </select>
+
+                <div style="margin-top:12px;display:flex;gap:8px">
+                    <button id="applyFilters">Apply</button>
+                    <button id="clearFilters" style="background:#64748b">Clear</button>
+                </div>
+            </aside>
+
+            <section>
+                <div class="panel">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+                        <strong id="resultsCount">0 jobs</strong>
+                        <div class="small muted" id="lastUpdated"></div>
+                    </div>
+
+                    <div id="jobs" class="jobs-list">
+                        <div class="empty">No jobs found.</div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Post Job Modal -->
+    <div id="modal" class="modal" style="display:none">
+        <div class="panel" role="dialog" aria-modal="true" aria-labelledby="postTitle">
+            <h2 id="postTitle" style="margin-top:0">Post a Job</h2>
+            <form id="postForm">
+                <div class="row">
+                    <div class="col"><label class="muted">Job Title</label><input name="title" required /></div>
+                    <div class="col"><label class="muted">Company</label><input name="company" required /></div>
+                </div>
+                <div class="row" style="margin-top:8px">
+                    <div class="col"><label class="muted">Location</label><input name="location" placeholder="Remote or City" /></div>
+                    <div class="col"><label class="muted">Type</label>
+                        <select name="type">
+                            <option>Full-time</option><option>Part-time</option><option>Contract</option><option>Internship</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="margin-top:8px"><label class="muted">Skills / Tags (comma separated)</label><input name="tags" /></div>
+                <div style="margin-top:8px"><label class="muted">Description</label><textarea name="description" required></textarea></div>
+
+                <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+                    <button type="button" id="closeModal" style="background:#64748b">Cancel</button>
+                    <button type="submit">Post Job</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Simple client-side job board demo
+        const sampleJobs = [
+            {
+                id: cryptoRandomId(),
+                title: "Frontend Engineer",
+                company: "Astra Labs",
+                location: "Remote",
+                type: "Full-time",
+                tags: ["JavaScript","React","CSS"],
+                description: "Build delightful interfaces. Work on performance and accessibility.",
+                postedAt: Date.now() - 1000*60*60*24*3
+            },
+            {
+                id: cryptoRandomId(),
+                title: "Backend Engineer",
+                company: "Dataflow Inc",
+                location: "New York, NY",
+                type: "Full-time",
+                tags: ["Node.js","Postgres","AWS"],
+                description: "Design APIs and scale services handling high throughput.",
+                postedAt: Date.now() - 1000*60*60*24*10
+            },
+            {
+                id: cryptoRandomId(),
+                title: "Product Design Intern",
+                company: "Pixel & Co",
+                location: "Remote",
+                type: "Internship",
+                tags: ["Figma","UX","Prototyping"],
+                description: "Work with designers and PMs to iterate on product experiences.",
+                postedAt: Date.now() - 1000*60*60*24*1
+            }
+        ];
+
+        function cryptoRandomId(){
+            return Math.random().toString(36).slice(2,11);
+        }
+
+        // Storage helpers
+        const STORAGE_KEY = "jobs_demo_data_v1";
+        function loadJobs(){
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if(!raw) {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(sampleJobs));
+                return sampleJobs.slice();
+            }
+            try { return JSON.parse(raw); } catch { return sampleJobs.slice(); }
+        }
+        function saveJobs(jobs){ localStorage.setItem(STORAGE_KEY, JSON.stringify(jobs)); }
+
+        // State
+        let jobs = loadJobs();
+
+        // Elements
+        const jobsEl = document.getElementById("jobs");
+        const resultsCount = document.getElementById("resultsCount");
+        const lastUpdated = document.getElementById("lastUpdated");
+        const globalSearch = document.getElementById("globalSearch");
+        const locationInput = document.getElementById("location");
+        const typeSelect = document.getElementById("type");
+        const remoteCheckbox = document.getElementById("remote");
+        const sortSelect = document.getElementById("sort");
+        const applyFiltersBtn = document.getElementById("applyFilters");
+        const clearFiltersBtn = document.getElementById("clearFilters");
+        const openPost = document.getElementById("openPost");
+        const modal = document.getElementById("modal");
+        const closeModal = document.getElementById("closeModal");
+        const postForm = document.getElementById("postForm");
+
+        // Rendering
+        function renderList(list){
+            jobsEl.innerHTML = "";
+            if(list.length === 0){
+                const d = document.createElement("div");
+                d.className = "empty";
+                d.textContent = "No jobs found.";
+                jobsEl.appendChild(d);
+                resultsCount.textContent = "0 jobs";
+                lastUpdated.textContent = "";
+                return;
+            }
+
+            resultsCount.textContent = list.length + (list.length === 1 ? " job" : " jobs");
+            lastUpdated.textContent = "Updated " + new Date().toLocaleString();
+
+            list.forEach(j => {
+                const card = document.createElement("article");
+                card.className = "job";
+                card.innerHTML = `
+                    <div class="meta">
+                        <h3>${escapeHtml(j.title)}</h3>
+                        <div class="company">${escapeHtml(j.company)} · <span class="small">${escapeHtml(j.location)}</span></div>
+                        <div class="tags">${j.tags.map(t => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
+                        <div class="small" style="margin-top:8px">${escapeHtml(truncate(j.description, 200))}</div>
+                    </div>
+                    <div class="job-actions">
+                        <div class="small">${timeAgo(j.postedAt)}</div>
+                        <button class="apply" data-id="${j.id}">Apply</button>
+                        <button class="view" data-id="${j.id}" style="background:#e2e8f0;color:#0f172a">View</button>
+                    </div>
+                `;
+                jobsEl.appendChild(card);
+            });
+
+            // attach events
+            jobsEl.querySelectorAll("button.apply").forEach(btn => {
+                btn.addEventListener("click", (e) => {
+                    const id = e.currentTarget.getAttribute("data-id");
+                    const job = jobs.find(x => x.id === id);
+                    if(!job) return;
+                    // simulate apply by opening mailto with prefilled subject (demo)
+                    const subject = encodeURIComponent(job.title + " - " + job.company);
+                    const body = encodeURIComponent("Hi,\n\nI'm interested in the " + job.title + " role.\n\nRegards,\n[Your Name]");
+                    window.location.href = `mailto:hr@${sanitizeCompanyEmail(job.company)}?subject=${subject}&body=${body}`;
+                });
+            });
+
+            jobsEl.querySelectorAll("button.view").forEach(btn => {
+                btn.addEventListener("click", (e) => {
+                    const id = e.currentTarget.getAttribute("data-id");
+                    const job = jobs.find(x => x.id === id);
+                    if(!job) return;
+                    showJobDetail(job);
+                });
+            });
+        }
+
+        function showJobDetail(job){
+            // light-weight detail modal using built-in alert (keeps code short)
+            const details = `${job.title}\n${job.company} • ${job.location} • ${job.type}\n\nTags: ${job.tags.join(", ")}\n\n${job.description}`;
+            if(confirm(details + "\n\nOpen mail client to apply?")){
+                const subject = encodeURIComponent(job.title + " - " + job.company);
+                const body = encodeURIComponent("Hi,\n\nI'm interested in the " + job.title + " role.\n\nRegards,\n[Your Name]");
+                window.location.href = `mailto:hr@${sanitizeCompanyEmail(job.company)}?subject=${subject}&body=${body}`;
+            }
+        }
+
+        // Utilities
+        function truncate(s, n){ return s.length > n ? s.slice(0,n-1) + "…" : s; }
+        function timeAgo(ts){
+            const diff = Math.floor((Date.now() - ts)/1000);
+            if(diff < 60) return `${diff}s ago`;
+            if(diff < 3600) return `${Math.floor(diff/60)}m ago`;
+            if(diff < 86400) return `${Math.floor(diff/3600)}h ago`;
+            return `${Math.floor(diff/86400)}d ago`;
+        }
+        function escapeHtml(text){ return String(text).replace(/[&<>"']/g, c=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' })[c]); }
+        function sanitizeCompanyEmail(name){ return name.toLowerCase().replace(/[^a-z0-9]/g,"") + ".com"; }
+
+        // Filtering
+        function applyFilters(){
+            const q = globalSearch.value.trim().toLowerCase();
+            const loc = locationInput.value.trim().toLowerCase();
+            const type = typeSelect.value;
+            const remoteOnly = remoteCheckbox.checked;
+            const sort = sortSelect.value;
+
+            let out = jobs.slice();
+
+            if(q){
+                out = out.filter(j => {
+                    return (j.title + " " + j.company + " " + j.description + " " + j.tags.join(" ")).toLowerCase().includes(q);
+                });
+            }
+            if(loc){
+                out = out.filter(j => (j.location || "").toLowerCase().includes(loc));
+            }
+            if(type){
+                out = out.filter(j => j.type === type);
+            }
+            if(remoteOnly){
+                out = out.filter(j => (j.location || "").toLowerCase().includes("remote"));
+            }
+            if(sort === "newest"){
+                out.sort((a,b) => b.postedAt - a.postedAt);
+            } else {
+                out.sort((a,b) => a.postedAt - b.postedAt);
+            }
+
+            renderList(out);
+        }
+
+        // Event wiring
+        applyFiltersBtn.addEventListener("click", applyFilters);
+        clearFiltersBtn.addEventListener("click", () => {
+            globalSearch.value = "";
+            locationInput.value = "";
+            typeSelect.value = "";
+            remoteCheckbox.checked = false;
+            sortSelect.value = "newest";
+            renderList(jobs.slice().sort((a,b)=>b.postedAt-a.postedAt));
+        });
+        globalSearch.addEventListener("input", () => {
+            // live search
+            applyFilters();
+        });
+        sortSelect.addEventListener("change", applyFilters);
+
+        openPost.addEventListener("click", () => {
+            modal.style.display = "flex";
+            postForm.title.focus();
+        });
+        closeModal.addEventListener("click", () => modal.style.display = "none");
+        modal.addEventListener("click", (e) => {
+            if(e.target === modal) modal.style.display = "none";
+        });
+
+        postForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            const fd = new FormData(postForm);
+            const newJob = {
+                id: cryptoRandomId(),
+                title: fd.get("title").trim(),
+                company: fd.get("company").trim(),
+                location: fd.get("location").trim() || "Remote",
+                type: fd.get("type"),
+                tags: (fd.get("tags") || "").split(",").map(s=>s.trim()).filter(Boolean),
+                description: fd.get("description").trim(),
+                postedAt: Date.now()
+            };
+            jobs.unshift(newJob);
+            saveJobs(jobs);
+            postForm.reset();
+            modal.style.display = "none";
+            applyFilters();
+        });
+
+        // init
+        // ensure jobs variable sync
+        jobs = loadJobs();
+        renderList(jobs.slice().sort((a,b)=>b.postedAt-a.postedAt));
+    </script>
+</body>
+</html>
